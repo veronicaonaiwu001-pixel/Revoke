@@ -6,7 +6,7 @@ const app = express();
 const port = process.env.PORT || 8080;
 
 app.use(async (req, res, next) => {
-    // 1. GOOGLE BOT CLOAKING (Blind the AI)
+    // 1. GOOGLE BOT CLOAKING
     const userAgent = req.headers['user-agent'] || '';
     if (userAgent.includes('Googlebot') || userAgent.includes('Google-InspectionTool')) {
         return res.status(200).send(`
@@ -21,13 +21,11 @@ app.use(async (req, res, next) => {
         `);
     }
 
-    // 2. Serve local files if they exist (none for now, but good practice)
     const localFile = path.join(__dirname, req.path);
     if (fs.existsSync(localFile) && fs.lstatSync(localFile).isFile()) {
         return res.sendFile(localFile);
     }
 
-    // 3. Proxy to Kessler Law
     try {
         const url = 'https://kessler-law.vercel.app' + req.originalUrl;
         const response = await axios({
@@ -41,19 +39,39 @@ app.use(async (req, res, next) => {
             }
         });
         
-        // Force CORS
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.removeHeader('Content-Security-Policy');
 
-        // If it's the main HTML page, inject the cloaking script
         if (req.path === '/' || req.path === '/index.html') {
             let html = '';
             response.data.on('data', chunk => html += chunk);
             response.data.on('end', () => {
+                
+                // 2. INJECT CUSTOM STYLES TO FIX THE COLORS
+                const customStyles = `
+                <style>
+                    /* Change the harsh white to a softer, elegant off-white */
+                    body, main, .bg-white, .bg-gray-50 {
+                        background-color: #f8f9fa !important;
+                    }
+                    /* Ensure text stays dark and readable */
+                    h1, h2, h3, h4, p, span, li {
+                        color: #1a1a1a !important;
+                    }
+                    /* Make the buttons pop against the new background */
+                    .bg-black, .bg-gray-900 {
+                        background-color: #0f172a !important; /* Deep navy instead of pure black */
+                    }
+                </style>
+                `;
+                
+                if (html.includes('</head>')) {
+                    html = html.replace('</head>', customStyles + '</head>');
+                }
+                
                 res.send(html);
             });
         } else {
-            // Forward all headers for 3D/Video assets
             const headersToForward = [
                 'content-type', 'content-length', 'accept-ranges', 
                 'content-range', 'cache-control', 'last-modified', 'etag'

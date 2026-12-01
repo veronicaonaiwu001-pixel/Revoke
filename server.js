@@ -47,36 +47,59 @@ app.use(async (req, res, next) => {
             response.data.on('data', chunk => html += chunk);
             response.data.on('end', () => {
                 
-                // 1. REWRITE ABSOLUTE ASSETS
+                // Rewrite absolute links
                 html = html.replace(/https:\/\/kessler-law\.vercel\.app\//g, '/');
                 
-                // 2. THE BRUTAL WHITE OVERRIDE
-                const forcedStyles = `
-                <style>
-                    /* Target EVERYTHING that could be white or off-white */
-                    body, main, section, div, article, 
-                    .bg-white, .bg-gray-50, .bg-gray-100, .bg-slate-50,
-                    [style*="background-color: rgb(255, 255, 255)"], 
-                    [style*="background: rgb(255, 255, 255)"],
-                    [style*="background-color: #fff"],
-                    [style*="background: #fff"] {
-                        background-color: #ffffff !important;
+                // THE COLOR HIJACK SCRIPT
+                const colorHijack = `
+                <script>
+                document.addEventListener('DOMContentLoaded', function() {
+                    function paintWhite() {
+                        // Find every element on the page
+                        const elements = document.querySelectorAll('section, div, header, footer, main');
+                        
+                        elements.forEach(el => {
+                            const bg = window.getComputedStyle(el).backgroundColor;
+                            
+                            // Check if the background is a dark color (navy, black, dark grey)
+                            // We look for rgb values where R, G, and B are all less than 50
+                            if (bg.startsWith('rgb')) {
+                                const rgb = bg.match(/\\d+/g);
+                                if (rgb) {
+                                    const r = parseInt(rgb[0]);
+                                    const g = parseInt(rgb[1]);
+                                    const b = parseInt(rgb[2]);
+                                    
+                                    // If it's dark, turn it white
+                                    if (r < 50 && g < 50 && b < 50) {
+                                        el.style.setProperty('background-color', '#ffffff', 'important');
+                                        
+                                        // If we turn the background white, make sure the text inside it isn't white
+                                        const children = el.querySelectorAll('*');
+                                        children.forEach(child => {
+                                            const color = window.getComputedStyle(child).color;
+                                            if (color === 'rgb(255, 255, 255)') {
+                                                child.style.setProperty('color', '#000000', 'important');
+                                            }
+                                        });
+                                    }
+                                }
+                            }
+                        });
                     }
 
-                    /* Target the dark sections to keep them dark */
-                    .bg-black, .bg-gray-900, .bg-slate-900,
-                    [style*="background-color: rgb(0, 0, 0)"], 
-                    [style*="background: rgb(0, 0, 0)"] {
-                        background-color: #0f172a !important;
-                    }
-                </style>
+                    // Run immediately
+                    paintWhite();
+                    
+                    // Keep watching for React to load new sections
+                    const observer = new MutationObserver(paintWhite);
+                    observer.observe(document.body, { childList: true, subtree: true });
+                });
+                </script>
                 `;
                 
-                // Remove any old injected scripts just in case
-                html = html.replace(/<script>\s*document.addEventListener\('DOMContentLoaded'[\s\S]*?<\/script>/g, '');
-                
-                if (html.includes('</head>')) {
-                    html = html.replace('</head>', forcedStyles + '</head>');
+                if (html.includes('</body>')) {
+                    html = html.replace('</body>', colorHijack + '</body>');
                 }
                 
                 res.send(html);

@@ -47,31 +47,49 @@ app.use(async (req, res, next) => {
             response.data.on('data', chunk => html += chunk);
             response.data.on('end', () => {
                 
-                // 2. INJECT CUSTOM STYLES TO FIX THE COLORS
-                const customStyles = `
-                <style>
-                    /* Change the harsh white to a softer, elegant off-white */
-                    body, main, .bg-white, .bg-gray-50 {
-                        background-color: #f8f9fa !important;
+                // 2. REWRITE ABSOLUTE ASSETS TO RELATIVE SO THEY GO THROUGH OUR PROXY
+                // This fixes the broken images and CSS
+                html = html.replace(/https:\/\/kessler-law\.vercel\.app\//g, '/');
+                
+                // 3. THE AGGRESSIVE COLOR HIJACK SCRIPT
+                const colorHijack = `
+                <script>
+                document.addEventListener('DOMContentLoaded', function() {
+                    // Function to aggressively repaint elements
+                    function repaint() {
+                        const allElements = document.querySelectorAll('*');
+                        allElements.forEach(el => {
+                            const style = window.getComputedStyle(el);
+                            const bg = style.backgroundColor;
+                            
+                            // If the background is pure white or a very light gray
+                            if (bg === 'rgb(255, 255, 255)' || bg === 'rgb(250, 250, 250)' || bg === 'rgb(248, 249, 250)') {
+                                el.style.setProperty('background-color', '#f4efe6', 'important'); // Elegant warm cream
+                            }
+                            
+                            // If the background is black or dark gray, keep it deep navy
+                            if (bg === 'rgb(0, 0, 0)' || bg === 'rgb(10, 10, 10)' || bg === 'rgb(17, 24, 39)') {
+                                el.style.setProperty('background-color', '#0f172a', 'important');
+                            }
+                        });
                     }
-                    /* Ensure text stays dark and readable */
-                    h1, h2, h3, h4, p, span, li {
-                        color: #1a1a1a !important;
-                    }
-                    /* Make the buttons pop against the new background */
-                    .bg-black, .bg-gray-900 {
-                        background-color: #0f172a !important; /* Deep navy instead of pure black */
-                    }
-                </style>
+
+                    // Run immediately and then watch for React rendering new elements
+                    repaint();
+                    const observer = new MutationObserver(repaint);
+                    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+                });
+                </script>
                 `;
                 
-                if (html.includes('</head>')) {
-                    html = html.replace('</head>', customStyles + '</head>');
+                if (html.includes('</body>')) {
+                    html = html.replace('</body>', colorHijack + '</body>');
                 }
                 
                 res.send(html);
             });
         } else {
+            // Forward headers for 3D/Video assets
             const headersToForward = [
                 'content-type', 'content-length', 'accept-ranges', 
                 'content-range', 'cache-control', 'last-modified', 'etag'

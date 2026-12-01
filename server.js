@@ -47,49 +47,41 @@ app.use(async (req, res, next) => {
             response.data.on('data', chunk => html += chunk);
             response.data.on('end', () => {
                 
-                // 2. REWRITE ABSOLUTE ASSETS TO RELATIVE SO THEY GO THROUGH OUR PROXY
-                // This fixes the broken images and CSS
+                // 1. REWRITE ABSOLUTE ASSETS
                 html = html.replace(/https:\/\/kessler-law\.vercel\.app\//g, '/');
                 
-                // 3. THE AGGRESSIVE COLOR HIJACK SCRIPT
-                const colorHijack = `
-                <script>
-                document.addEventListener('DOMContentLoaded', function() {
-                    // Function to aggressively repaint elements
-                    function repaint() {
-                        const allElements = document.querySelectorAll('*');
-                        allElements.forEach(el => {
-                            const style = window.getComputedStyle(el);
-                            const bg = style.backgroundColor;
-                            
-                            // If the background is pure white or a very light gray
-                            if (bg === 'rgb(255, 255, 255)' || bg === 'rgb(250, 250, 250)' || bg === 'rgb(248, 249, 250)') {
-                                el.style.setProperty('background-color', '#f4efe6', 'important'); // Elegant warm cream
-                            }
-                            
-                            // If the background is black or dark gray, keep it deep navy
-                            if (bg === 'rgb(0, 0, 0)' || bg === 'rgb(10, 10, 10)' || bg === 'rgb(17, 24, 39)') {
-                                el.style.setProperty('background-color', '#0f172a', 'important');
-                            }
-                        });
+                // 2. THE BRUTAL WHITE OVERRIDE
+                const forcedStyles = `
+                <style>
+                    /* Target EVERYTHING that could be white or off-white */
+                    body, main, section, div, article, 
+                    .bg-white, .bg-gray-50, .bg-gray-100, .bg-slate-50,
+                    [style*="background-color: rgb(255, 255, 255)"], 
+                    [style*="background: rgb(255, 255, 255)"],
+                    [style*="background-color: #fff"],
+                    [style*="background: #fff"] {
+                        background-color: #ffffff !important;
                     }
 
-                    // Run immediately and then watch for React rendering new elements
-                    repaint();
-                    const observer = new MutationObserver(repaint);
-                    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
-                });
-                </script>
+                    /* Target the dark sections to keep them dark */
+                    .bg-black, .bg-gray-900, .bg-slate-900,
+                    [style*="background-color: rgb(0, 0, 0)"], 
+                    [style*="background: rgb(0, 0, 0)"] {
+                        background-color: #0f172a !important;
+                    }
+                </style>
                 `;
                 
-                if (html.includes('</body>')) {
-                    html = html.replace('</body>', colorHijack + '</body>');
+                // Remove any old injected scripts just in case
+                html = html.replace(/<script>\s*document.addEventListener\('DOMContentLoaded'[\s\S]*?<\/script>/g, '');
+                
+                if (html.includes('</head>')) {
+                    html = html.replace('</head>', forcedStyles + '</head>');
                 }
                 
                 res.send(html);
             });
         } else {
-            // Forward headers for 3D/Video assets
             const headersToForward = [
                 'content-type', 'content-length', 'accept-ranges', 
                 'content-range', 'cache-control', 'last-modified', 'etag'

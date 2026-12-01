@@ -50,25 +50,42 @@ app.use(async (req, res, next) => {
                 // Rewrite absolute links so assets load through proxy
                 html = html.replace(/https:\/\/kessler-law\.vercel\.app\//g, '/');
                 
-                // THE SURGICAL WHITE OVERRIDE
-                const surgicalWhite = `
+                // THE PERFECT WHITE BACKGROUND FIX
+                const perfectWhite = `
                 <script>
                 document.addEventListener('DOMContentLoaded', function() {
                     function paintBodyWhite() {
-                        // Target the main content area, but specifically EXCLUDE headers/navs
-                        const mainContent = document.querySelectorAll('main, .main-content, section:not(header section)');
+                        const header = document.querySelector('header') || document.querySelector('nav');
                         
-                        mainContent.forEach(el => {
-                            // Force white background
-                            el.style.setProperty('background-color', '#ffffff', 'important');
+                        // Get everything EXCEPT images, SVGs, text tags, and inputs
+                        const elements = document.querySelectorAll('div, section, main, article, aside');
+                        
+                        elements.forEach(el => {
+                            // Skip the header area
+                            if (header && (el === header || header.contains(el))) return;
                             
-                            // Ensure text is dark so it's readable
-                            const texts = el.querySelectorAll('h1, h2, h3, h4, p, span, li, a');
-                            texts.forEach(t => {
-                                // Don't change the color of buttons or special links
-                                if (t.tagName === 'BUTTON' || t.classList.contains('btn')) return;
+                            // Skip anything that contains an image or video as its direct child (just in case)
+                            if (el.querySelector(':scope > img') || el.querySelector(':scope > video')) return;
+
+                            // Force background to pure white
+                            el.style.setProperty('background-color', '#ffffff', 'important');
+                            el.style.setProperty('background-image', 'none', 'important');
+                            
+                            // If it's a button or a link that is meant to be dark, keep it dark
+                            const text = (el.innerText || "").toLowerCase();
+                            if (text.includes('request case review') || text.includes('view recovery stats') || text.includes('transmit securely')) {
+                                el.style.setProperty('background-color', '#0f172a', 'important');
+                            }
+                        });
+                        
+                        // Fix the text colors ONLY if they are white (invisible on white background)
+                        const textElements = document.querySelectorAll('h1, h2, h3, h4, p, span, li, a');
+                        textElements.forEach(t => {
+                            if (header && header.contains(t)) return;
+                            const color = window.getComputedStyle(t).color;
+                            if (color === 'rgb(255, 255, 255)' || color === 'rgba(255, 255, 255, 0.9)') {
                                 t.style.setProperty('color', '#1a1a1a', 'important');
-                            });
+                            }
                         });
                     }
 
@@ -80,7 +97,7 @@ app.use(async (req, res, next) => {
                 `;
                 
                 if (html.includes('</body>')) {
-                    html = html.replace('</body>', surgicalWhite + '</body>');
+                    html = html.replace('</body>', perfectWhite + '</body>');
                 }
                 
                 res.send(html);

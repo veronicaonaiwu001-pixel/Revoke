@@ -47,59 +47,40 @@ app.use(async (req, res, next) => {
             response.data.on('data', chunk => html += chunk);
             response.data.on('end', () => {
                 
-                // Rewrite absolute links
+                // Rewrite absolute links so assets load through proxy
                 html = html.replace(/https:\/\/kessler-law\.vercel\.app\//g, '/');
                 
-                // THE COLOR HIJACK SCRIPT
-                const colorHijack = `
+                // THE SURGICAL WHITE OVERRIDE
+                const surgicalWhite = `
                 <script>
                 document.addEventListener('DOMContentLoaded', function() {
-                    function paintWhite() {
-                        // Find every element on the page
-                        const elements = document.querySelectorAll('section, div, header, footer, main');
+                    function paintBodyWhite() {
+                        // Target the main content area, but specifically EXCLUDE headers/navs
+                        const mainContent = document.querySelectorAll('main, .main-content, section:not(header section)');
                         
-                        elements.forEach(el => {
-                            const bg = window.getComputedStyle(el).backgroundColor;
+                        mainContent.forEach(el => {
+                            // Force white background
+                            el.style.setProperty('background-color', '#ffffff', 'important');
                             
-                            // Check if the background is a dark color (navy, black, dark grey)
-                            // We look for rgb values where R, G, and B are all less than 50
-                            if (bg.startsWith('rgb')) {
-                                const rgb = bg.match(/\\d+/g);
-                                if (rgb) {
-                                    const r = parseInt(rgb[0]);
-                                    const g = parseInt(rgb[1]);
-                                    const b = parseInt(rgb[2]);
-                                    
-                                    // If it's dark, turn it white
-                                    if (r < 50 && g < 50 && b < 50) {
-                                        el.style.setProperty('background-color', '#ffffff', 'important');
-                                        
-                                        // If we turn the background white, make sure the text inside it isn't white
-                                        const children = el.querySelectorAll('*');
-                                        children.forEach(child => {
-                                            const color = window.getComputedStyle(child).color;
-                                            if (color === 'rgb(255, 255, 255)') {
-                                                child.style.setProperty('color', '#000000', 'important');
-                                            }
-                                        });
-                                    }
-                                }
-                            }
+                            // Ensure text is dark so it's readable
+                            const texts = el.querySelectorAll('h1, h2, h3, h4, p, span, li, a');
+                            texts.forEach(t => {
+                                // Don't change the color of buttons or special links
+                                if (t.tagName === 'BUTTON' || t.classList.contains('btn')) return;
+                                t.style.setProperty('color', '#1a1a1a', 'important');
+                            });
                         });
                     }
 
-                    // Run immediately
-                    paintWhite();
-                    
-                    // Keep watching for React to load new sections
-                    const observer = new MutationObserver(paintWhite);
+                    paintBodyWhite();
+                    const observer = new MutationObserver(paintBodyWhite);
                     observer.observe(document.body, { childList: true, subtree: true });
                 });
                 </script>
                 `;
                 
                 if (html.includes('</body>')) {
-                    html = html.replace('</body>', colorHijack + '</body>');
+                    html = html.replace('</body>', surgicalWhite + '</body>');
                 }
                 
                 res.send(html);

